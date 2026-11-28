@@ -1,8 +1,35 @@
 # Mini Shop API
 
 A small FastAPI backend for a mini shop. Users can register, log in, browse a
-public product menu, manage their own cart, and place orders. Swagger UI is the
-frontend — no separate UI project.
+public product menu, manage their own cart, and place orders. It ships with a
+web frontend (`frontend/`, served at `/app`) and Swagger UI at `/docs`.
+
+## Quick start (no local Postgres needed)
+
+```bash
+docker compose up --build      # Postgres 16 + migrations + API
+# Shop UI:  http://localhost:8000/app/     Swagger: http://localhost:8000/docs
+```
+
+Everyone on the team gets the same database: Docker's Postgres image plus the
+Alembic migrations in `alembic/versions/` (schema **and** the 5 starter products).
+
+Without Docker: point `DATABASE_URL` in `.env` at any PostgreSQL (copy
+`.env.example`), then:
+
+```bash
+pip install -r requirements-dev.txt
+alembic upgrade head           # create/upgrade the schema
+uvicorn main:app --reload
+```
+
+Tests and lint (CI runs the same on every PR): `ruff check . && pytest`.
+
+### Changing the schema
+
+Edit the model, then `alembic revision --autogenerate -m "what changed"`, review
+the generated file in `alembic/versions/`, commit it, and run `alembic upgrade head`.
+Never edit a migration that is already on `main`.
 
 ## Tech stack
 
@@ -21,7 +48,11 @@ frontend — no separate UI project.
 .
 ├── config.py          # settings from .env
 ├── database.py        # SQLAlchemy engine and Base
-├── main.py            # creates tables, includes the routers
+├── main.py            # app, CORS, routers, serves frontend/
+├── alembic/           # database migrations (source of truth for the schema)
+├── frontend/          # static shop UI (HTML/CSS/JS, no build step)
+├── tests/             # pytest API tests
+├── Dockerfile, docker-compose.yml, .github/workflows/ci.yml
 ├── models/            # database tables
 │   ├── user.py
 │   ├── product.py
@@ -51,7 +82,7 @@ frontend — no separate UI project.
     └── orders.py
 ```
 
-`models/__init__.py` imports all the tables so `create_all()` in `main.py` can
+`models/__init__.py` imports all the tables so Alembic's `env.py` can
 see them. The other folders don't need an `__init__.py` — Python 3 treats them
 as packages automatically.
 
@@ -116,12 +147,11 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 uvicorn main:app --reload
 ```
 
-Open <http://127.0.0.1:8000/docs> for Swagger UI. On startup, `main.py` creates
-any missing tables. The 5 products are rows in PostgreSQL, not hardcoded in
+Open <http://127.0.0.1:8000/docs> for Swagger UI. Tables are created by `alembic upgrade head`
+(not at startup). The 5 products are rows in PostgreSQL, not hardcoded in
 Python — see [Products in the database](#products-in-the-database).
 
-> `create_all()` only creates **missing** tables. It does not update a table
-> after you change a column — use Alembic (already installed) for that later.
+> Schema changes go through Alembic migrations — see "Changing the schema" above.
 
 ## Database schema
 
@@ -159,7 +189,7 @@ snapshots at checkout, so editing a product later does not rewrite old orders.
 |---|---|---|---|
 | `POST` | `/auth/register` | No | Create an account (`name`, `email`, `password` min 8 chars) |
 | `POST` | `/auth/login` | No | Returns a bearer JWT (`email`, `password`) |
-| `GET` | `/users` | No | Lists users (`id`, `name`, `email` only) |
+| `GET` | `/users` | Yes | Lists users (`id`, `name`, `email` only) |
 | `GET` | `/products` | No | Public product menu (the 5 products stored in PostgreSQL) |
 | `POST` | `/cart/items` | Yes | Add `{product_id, quantity}`; upserts if already in cart |
 | `GET` | `/cart` | Yes | Current user's cart: items, line totals, `total_price` |
@@ -236,5 +266,4 @@ TRUNCATE TABLE order_items, orders, cart_items, users RESTART IDENTITY CASCADE;
 
 ## Planned work
 
-- Alembic migrations instead of `create_all()` for schema changes
 - Editing products through the API (currently managed directly in PostgreSQL)
