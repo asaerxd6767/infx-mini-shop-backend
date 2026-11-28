@@ -46,3 +46,19 @@ def get_order_items(order_id: int):
         return list(
             db.scalars(select(OrderItem).where(OrderItem.order_id == order_id))
         )
+
+
+def get_items_for_orders(order_ids: list[int]):
+    """All items for many orders in ONE query, grouped by order id."""
+    grouped: dict[int, list[OrderItem]] = {oid: [] for oid in order_ids}
+    if not order_ids:
+        return grouped
+    with Session(engine, expire_on_commit=False) as db:
+        rows = db.scalars(
+            select(OrderItem)
+            .where(OrderItem.order_id.in_(order_ids))
+            .order_by(OrderItem.id)
+        )
+        for row in rows:
+            grouped[row.order_id].append(row)
+    return grouped
