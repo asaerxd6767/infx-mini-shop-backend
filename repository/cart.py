@@ -1,8 +1,11 @@
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import engine
 from models.cart import CartItem
+
+MAX_QUANTITY = 99
 
 
 def get_cart_items(user_id: int):
@@ -24,8 +27,20 @@ def add_cart_item(user_id: int, product_id: int, quantity: int):
             )
             db.add(item)
         else:
-            item.quantity += quantity
-        db.commit()
+            item.quantity = min(item.quantity + quantity, MAX_QUANTITY)
+        try:
+            db.commit()
+        except IntegrityError:
+            # Two requests inserted the same (user, product) at once: retry as an update.
+            db.rollback()
+            item = db.scalar(
+                select(CartItem).where(
+                    CartItem.user_id == user_id,
+                    CartItem.product_id == product_id,
+                )
+            )
+            item.quantity = min(item.quantity + quantity, MAX_QUANTITY)
+            db.commit()
         return item
 
 
