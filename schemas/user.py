@@ -1,10 +1,15 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class NewUser(BaseModel):
     name: str
     email: EmailStr
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=72)  # bcrypt ignores >72 bytes
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, v):
+        return v.lower()
 
 
 class UserRead(BaseModel):
@@ -18,6 +23,11 @@ class UserRead(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, v):
+        return v.lower()
 
 
 class Token(BaseModel):
